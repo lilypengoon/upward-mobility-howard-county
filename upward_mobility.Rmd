@@ -1,0 +1,469 @@
+---
+title: "Upward Mobility in Howard County, Maryland"
+author: "Lily Peng"
+output:
+  html_document: default
+  pdf_document: default
+date: "2026-05-02"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, include = FALSE}
+### Set up
+options(scipen = 999) # optional, ensures numbers aren't reported in scientific notation 
+```
+
+```{r, include = FALSE}
+# Install packages (if necessary) and load required libraries
+# By setting include = FALSE, we exclude output from this chunk 
+# in our final report, since it's not important.
+if (!require(tidyverse)) install.packages("tidyverse"); library(tidyverse)
+if (!require(haven)) install.packages("haven"); library(haven)
+if (!require(ggplot2)) install.packages("ggplot2"); library(ggplot2)
+if (!require(statar)) install.packages("statar"); library(statar)
+if (!require(sandwich)) install.packages("sandwich"); library(sandwich)
+if (!require(lmtest)) install.packages("lmtest"); library(lmtest)
+if (!require(modelsummary)) install.packages("modelsummary"); library(modelsummary)
+if (!require(kableExtra)) install.packages("kableExtra"); library(kableExtra)
+
+# Load Opportunity Insights plot theme
+library(oiplot)
+
+#Visit this Github page for more info: https://github.com/OpportunityInsights/oiplot
+
+```
+Section II
+
+Opportunity Atlas and Social Capital Maps:
+
+```{r, echo=FALSE, fig.align = "center", out.width="50%", fig.cap="Upward Mobility at p25 for Columbia, MD Pooling All Races and Genders"}
+# Include map of upward mobility by tract
+knitr::include_graphics("neighborhood_mobility_map.png")
+
+```
+I am looking at Columbia, Maryland, my hometown. 
+
+Figure 1 map shows upward mobility by census tract, which shows that certain areas/tracts have higher upward mobility than others. One thing I immediately notice is that the high upward mobility areas tend to be concentrated around highly rated school districts as well as areas known locally to be more wealthy. 
+```{r, echo=FALSE, fig.align = "center", out.width="50%", fig.cap="Changes in Upward Mobility in Columbia, MD, Pooling All Races and Genders"}
+# Include image of mobility trends over time by tract
+knitr::include_graphics("mobility_trends_map.png")
+```
+
+Figure 2 map indicates that across several tracts, upward mobility has decreased over time as shown by the consistent red color indicating a negative change in income between cohorts. 
+
+```{r, echo=FALSE, fig.align = "center", out.width="50%", fig.cap="Economic Connectedness in Howard County, MD Pooling All Races and Genders"}
+# Include map of economic connectedness in Maryland
+knitr::include_graphics("connectedness_map.png")
+```
+Figure 3 map shows that Howard County showed especially high levels of economic connectedness. There are also relatively high levels of civic engagement, but low levels of cohesiveness.
+
+```{r, include = FALSE}
+# By setting include = FALSE, we exclude output from this chunk 
+# in our final report, since it's not important.
+
+##Read in data
+atlas<- read_dta("atlas.dta")
+lockbox <- read_dta("lockbox_atlas.dta")
+mobility <- read_dta("mobility.dta")
+```
+
+Section III
+
+SETTING UP SUBSETS
+
+```{r}
+# set up subsets for atlas.dta
+# Subset to Maryland
+md <- subset(atlas, state == 24)
+
+# Subset to Howard County
+hc <- subset(atlas, state ==24 & county == 27)
+
+
+# set up subsets for atlas lockbox data
+hc_lock <- subset(lockbox, state == 24 & county == 27)
+
+md_lock <- subset(lockbox, state == 24)
+
+```
+
+MERGING DATA
+```{r}
+#take data at census tract level, convert to zipcode level data, and merge with social capital data
+# Load in zip_tracts_xwalk dataset
+zip_tracts_xwalk <- read_dta("zip_tracts_xwalk.dta")
+
+# Merge on tract county and state because that's where the overlap is
+atlas_merged <- left_join(atlas, zip_tracts_xwalk, by=c("tract", "county", "state"))
+
+#Collapse to zip code level data set with weights
+atlas_zip <- atlas_merged %>%
+group_by(zip) %>%
+summarize(kfr_pooled_pooled_p25 = weighted.mean(x = kfr_pooled_pooled_p25, w = zpoppct, na.rm=T),  state = first(state), county=first(county), share_black2010 = weighted.mean(share_black2010, w = zpoppct, na.rm=T), teenbrth_pooled_female_p25 = weighted.mean(x = teenbrth_pooled_female_p25, w = zpoppct, na.rm=T), poor_share1990 = weighted.mean(x = poor_share1990, w = zpoppct, na.rm=T), kfr_white_pooled_p25 = weighted.mean(x = kfr_white_pooled_p25, w = zpoppct, na.rm=T), kfr_asian_pooled_p25 = weighted.mean(x = kfr_asian_pooled_p25, w = zpoppct, na.rm=T), kfr_black_pooled_p25 = weighted.mean(x = kfr_black_pooled_p25, w = zpoppct, na.rm=T))
+
+# Load in social_capital_zip.dta
+social_capital_zip <- read_dta("social_capital_zip.dta")
+# Merge by zip
+collapsed_merged <- left_join(atlas_zip, social_capital_zip %>%select(-county), by=c("zip"))
+```
+
+Section IV
+
+Descriptive Statistics: Calculating Mean Mobility
+```{r}
+# Find US mean mobility
+us_mean_mobility <- mean(atlas$kfr_pooled_pooled_p25, na.rm = TRUE)
+us_mean_mobility
+
+# Find State (MD, 24) mean for mobility
+md_mean_mobility <- mean(md$kfr_pooled_pooled_p25, na.rm = TRUE)
+md_mean_mobility
+
+# Find Howard County mean
+hc_mean_mobility <- mean(hc$kfr_pooled_pooled_p25, na.rm = TRUE)
+hc_mean_mobility
+
+```
+
+```{r}
+# Find US std
+us_sd <- sd(atlas$kfr_pooled_pooled_p25, na.rm = TRUE)
+us_sd
+
+# Subset to Maryland
+md <- subset(atlas, state == 24)
+
+# Subset to Howard County
+hc <- subset(atlas, state ==24 & county == 27)
+
+# Find State (MD, 24) std
+md_sd <- sd(md$kfr_pooled_pooled_p25, na.rm = TRUE)
+md_sd
+
+# Find Howard County (MD = 24, HC = 27) std
+hc_sd <- sd(hc$kfr_pooled_pooled_p25, na.rm = TRUE)
+hc_sd
+
+```
+
+
+Calculate Correlation Coefficients:
+```{r}
+# Calc correlation coeff between kfr_pooled_pooled_p25 and ec_zip
+with(collapsed_merged, cor(kfr_pooled_pooled_p25, ec_zip, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and clustering_zip
+with(collapsed_merged, cor(kfr_pooled_pooled_p25, clustering_zip, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and civic_organizations_zip
+with(collapsed_merged, cor(kfr_pooled_pooled_p25, civic_organizations_zip, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and teen pregnancy
+with(atlas, cor(kfr_pooled_pooled_p25, teenbrth_pooled_female_p25, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and test scores
+with(mobility, cor(kfr_pooled_pooled_p25, gsmn_math_g3_2013, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and poverty
+with(atlas, cor(kfr_pooled_pooled_p25, poor_share1990, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and single parent
+with(atlas, cor(kfr_pooled_pooled_p25, singleparent_share1990, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and share black
+with(atlas, cor(kfr_pooled_pooled_p25, share_black2010, use="pairwise.complete.obs"))
+```
+
+Subset Merged dataset to MD and HC
+```{r}
+# subset collapsed_merged to md and hc
+# Subset to MD
+md_zip <- subset(collapsed_merged, state == 24)
+
+# Subset to Howard County
+hc_zip <- subset(collapsed_merged, state ==24 & county == 27)
+
+```
+
+Calculate Correlation Coefficients for Howard County
+```{r}
+# Repeat above analysis but with howard county
+# Calc correlation coeff between kfr_pooled_pooled_p25 and ec_zip
+with(hc_zip, cor(kfr_pooled_pooled_p25, ec_zip, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and clustering_zip
+with(hc_zip, cor(kfr_pooled_pooled_p25, clustering_zip, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and civic_organizations_zip
+with(hc_zip, cor(kfr_pooled_pooled_p25, civic_organizations_zip, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and teen pregnancy
+with(hc, cor(kfr_pooled_pooled_p25, teenbrth_pooled_female_p25, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and test scores
+with(mobility, cor(kfr_pooled_pooled_p25, gsmn_math_g3_2013, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and poverty
+with(hc, cor(kfr_pooled_pooled_p25, poor_share1990, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and single parent
+with(hc, cor(kfr_pooled_pooled_p25, singleparent_share1990, use="pairwise.complete.obs"))
+
+# Calc correlation coeff between kfr_pooled_pooled_p25 and share black
+with(hc, cor(kfr_pooled_pooled_p25, share_black2010, use="pairwise.complete.obs"))
+```
+These sample sizes are super small, so may be noisy, more just to check whether they match national direction
+
+Check if correlation coefficients are statistically significant
+```{r}
+# Check how many ZIPs you actually have
+nrow(hc_zip)
+
+# Check if the correlation is statistically significant
+cor.test(hc_zip$kfr_pooled_pooled_p25, hc_zip$ec_zip)
+```
+```{r}
+# Check if the correlation is statistically significant 
+cor.test(hc$kfr_pooled_pooled_p25, hc$teenbrth_pooled_female_p25)
+```
+
+Make Binned Scatter Plots
+```{r}
+# Economic connectedness vs. mobility (national)
+ggplot(collapsed_merged, aes(x= ec_zip, y =kfr_pooled_pooled_p25)) +
+  stat_binmean(n=20, geom="point")+
+  geom_smooth(method="lm", se= FALSE) +
+  labs(title="Economic Connectedness vs. Upward Mobility (National)",
+       x = "Economic Connectedness",
+       y = "Upward Mobility"
+       )
+
+# Economic connectedness vs. mobility (HC)
+ggplot(hc_zip, aes(x= ec_zip, y =kfr_pooled_pooled_p25)) +
+  stat_binmean(n=20, geom="point")+
+  geom_smooth(method="lm", se= FALSE) +
+  labs(title="Economic Connectedness vs. Upward Mobility (HC)",
+       x = "Economic Connectedness",
+       y = "Upward Mobility"
+       )
+```
+
+```{r}
+# Teen birth rate vs mobility (national)
+ggplot(atlas, aes(x= teenbrth_pooled_female_p25, y =kfr_pooled_pooled_p25)) +
+  stat_binmean(n=20, geom="point")+
+  geom_smooth(method="lm", se= FALSE) +
+  labs(title="Teen Birth Rates vs. Upward Mobility (National)",
+       x = "Teen Birth Rates",
+       y = "Upward Mobility"
+       )
+
+# Teen birth rate vs mobility (HC)
+ggplot(hc, aes(x= teenbrth_pooled_female_p25, y =kfr_pooled_pooled_p25)) +
+  stat_binmean(n=20, geom="point")+
+  geom_smooth(method="lm", se= FALSE) +
+  labs(title="Teen Birth Rates vs. Upward Mobility (HC)",
+       x = "Teen Birth Rates",
+       y = "Upward Mobility"
+       )
+```
+
+Section V
+
+NOW TIME TO RUN THE MAIN REGRESSIONS!
+
+National:
+```{r}
+# reg on just EC
+reg_ec <- lm(kfr_pooled_pooled_p25 ~ ec_zip, data = collapsed_merged)
+# reg on just teen birth
+reg_birth <- lm(kfr_pooled_pooled_p25 ~ teenbrth_pooled_female_p25, data = collapsed_merged)
+# reg on EC and teen birth
+reg_ec_birth <- lm(kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25, data = collapsed_merged)
+# reg on EC and teen birth + poverty
+reg_ec_birth_poverty <- lm(kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990, data = collapsed_merged)
+
+# reg on EC and teen birth + poverty + race
+reg_ec_birth_poverty_race <- lm(kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990 + share_black2010, data = collapsed_merged)
+
+# build a table showing coefficients from the regression
+modelsummary(
+  list("EC only"=reg_ec, 
+       "Teen Birth only"= reg_birth, 
+       "EC and Teen Birth"=reg_ec_birth, 
+       "+Poverty"=reg_ec_birth_poverty, 
+       "+Race"=reg_ec_birth_poverty_race),
+  stars = TRUE,
+  coef_rename = c(
+    "ec_zip"="Economic Connectedness",
+    "teenbrth_pooled_female_p25"="Teen Birth Rate",
+    "poor_share1990"="Poverty Share in 1990",
+    "share_black2010"="Black Share in 2010"
+  ),
+  gof_map=c("nobs", "r.squared"),
+  title = "Predictors of Upward Mobility (National)"
+)
+```
+
+Howard County:
+```{r}
+# regressions on HC only
+
+# reg on just EC
+reg_ec_hc <- lm(kfr_pooled_pooled_p25 ~ ec_zip, data = hc_zip)
+# reg on just teen birth
+reg_birth_hc <- lm(kfr_pooled_pooled_p25 ~ teenbrth_pooled_female_p25, data = hc_zip)
+# reg on EC and teen birth
+reg_ec_birth_hc <- lm(kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25, data = hc_zip)
+# reg on EC and teen birth + poverty
+reg_ec_birth_poverty_hc <- lm(kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990, data = hc_zip)
+
+# reg on EC and teen birth + poverty + race
+reg_ec_birth_poverty_race_hc <- lm(kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990 + share_black2010, data = hc_zip)
+
+# build a table showing coefficients from the regression
+modelsummary(
+  list("EC only"=reg_ec_hc, 
+       "Teen Birth only"= reg_birth_hc, 
+       "EC and Teen Birth"=reg_ec_birth_hc, 
+       "+Poverty"=reg_ec_birth_poverty_hc, 
+       "+Race"=reg_ec_birth_poverty_race_hc),
+  stars = TRUE,
+  coef_rename = c(
+    "ec_zip"="Economic Connectedness",
+    "teenbrth_pooled_female_p25"="Teen Birth Rate",
+    "poor_share1990"="Poverty Share in 1990",
+    "share_black2010"="Black Share in 2010"
+  ),
+  gof_map=c("nobs", "r.squared"),
+  title = "Predictors of Upward Mobility (HC)"
+)
+```
+
+Section VI
+
+LOCKBOX VALIDATION
+
+```{r}
+#take lockbox data at census tract level, convert to zipcode level data, and merge with social capital data
+
+# add covariates from atlas to lockbox
+lockbox_covar <- lockbox %>%
+  left_join(
+    atlas %>% select(tract, county, state, teenbrth_pooled_female_p25, poor_share1990, share_black2010, singleparent_share1990),
+    by=c("tract", "county", "state")
+  )
+
+# Merge on tract county and state because that's where the overlap is
+lockbox_atlas_merged <- left_join(lockbox_covar, zip_tracts_xwalk, by=c("tract", "county", "state"))
+
+#Collapse to zip code level data set with weights
+lockbox_atlas_zip <- lockbox_atlas_merged %>%
+group_by(zip) %>%
+summarize(lockbox_kfr_pooled_pooled_p25 = weighted.mean(x = lockbox_kfr_pooled_pooled_p25, w = zpoppct, na.rm=T),  state = first(state), county=first(county), share_black2010 = weighted.mean(share_black2010, w = zpoppct, na.rm=T), teenbrth_pooled_female_p25 = weighted.mean(x = teenbrth_pooled_female_p25, w = zpoppct, na.rm=T), poor_share1990 = weighted.mean(x = poor_share1990, w = zpoppct, na.rm=T))
+
+
+# Merge by zip
+lockbox_collapsed_merged <- left_join(lockbox_atlas_zip, social_capital_zip %>%select(-county), by=c("zip"))
+
+# subset by hc and md
+hc_lockbox_zip <- subset(lockbox_collapsed_merged, state==24 & county == 27)
+md_lockbox_zip <- subset(lockbox_collapsed_merged, state==24)
+
+
+```
+
+Run regressions on national lockbox data
+```{r}
+# reg on just EC
+lockbox_reg_ec <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip, data = lockbox_collapsed_merged)
+# reg on just teen birth
+lockbox_reg_birth <- lm(lockbox_kfr_pooled_pooled_p25 ~ teenbrth_pooled_female_p25, data = lockbox_collapsed_merged)
+# reg on EC and teen birth
+lockbox_reg_ec_birth <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25, data = lockbox_collapsed_merged)
+# reg on EC and teen birth + poverty
+lockbox_reg_ec_birth_poverty <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990, data = lockbox_collapsed_merged)
+
+# reg on EC and teen birth + poverty + race
+lockbox_reg_ec_birth_poverty_race <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990 + share_black2010, data = lockbox_collapsed_merged)
+
+# make a table showing side by side with atlas.dta
+modelsummary(
+  list("Original: EC" = reg_ec,
+       "Lockbox: EC" = lockbox_reg_ec,
+       "Original: Teen Birth Rates" = reg_birth,
+       "Lockbox: Teen Birth Rates" = lockbox_reg_birth,
+       "Original: Both" = reg_ec_birth,
+       "Lockbox: Both" = lockbox_reg_ec_birth,
+       "Original: + Poverty" = reg_ec_birth_poverty,
+       "Lockbox: + Poverty" = lockbox_reg_ec_birth_poverty,
+       "Original: + Poverty + Race" = reg_ec_birth_poverty_race,
+       "Lockbox: + Poverty + Race" = lockbox_reg_ec_birth_poverty_race),
+  stars = TRUE,
+  coef_rename = c(
+    "ec_zip" = "Economic Connectedness",
+    "teenbrth_pooled_female_p25" = "Teen Birth Rate",
+    "poor_share1990" = "Poverty Share in 1990",
+    "share_black2010" = "Share Black in 2010"
+  ),
+  gof_map = c("nobs", "r.squared"),
+  title = "Original vs. Lockbox Regressions (national)"
+  
+)
+```
+Run regressions on Howard County lockbox data
+```{r}
+# reg on just EC
+lockbox_reg_ec_hc <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip, data = hc_lockbox_zip)
+# reg on just teen birth
+lockbox_reg_birth_hc <- lm(lockbox_kfr_pooled_pooled_p25 ~ teenbrth_pooled_female_p25, data = hc_lockbox_zip)
+# reg on EC and teen birth
+lockbox_reg_ec_birth_hc <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25, data = hc_lockbox_zip)
+# reg on EC and teen birth + poverty
+lockbox_reg_ec_birth_poverty_hc <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990, data = hc_lockbox_zip)
+
+# reg on EC and teen birth + poverty + race
+lockbox_reg_ec_birth_poverty_race_hc <- lm(lockbox_kfr_pooled_pooled_p25 ~ ec_zip + teenbrth_pooled_female_p25 + poor_share1990 + share_black2010, data = hc_lockbox_zip)
+
+# make a table showing side by side with atlas.dta
+modelsummary(
+  list("Original: EC" = reg_ec_hc,
+       "Lockbox: EC" = lockbox_reg_ec_hc,
+       "Original: Teen Birth Rates" = reg_birth_hc,
+       "Lockbox: Teen Birth Rates" = lockbox_reg_birth_hc,
+       "Original: Both" = reg_ec_birth_hc,
+       "Lockbox: Both" = lockbox_reg_ec_birth_hc,
+       "Original: + Poverty" = reg_ec_birth_poverty_hc,
+       "Lockbox: + Poverty" = lockbox_reg_ec_birth_poverty_hc,
+       "Original: + Poverty + Race" = reg_ec_birth_poverty_race_hc,
+       "Lockbox: + Poverty + Race" = lockbox_reg_ec_birth_poverty_race_hc),
+  stars = TRUE,
+  coef_rename = c(
+    "ec_zip" = "Economic Connectedness",
+    "teenbrth_pooled_female_p25" = "Teen Birth Rate",
+    "poor_share1990" = "Poverty Share in 1990",
+    "share_black2010" = "Share Black in 2010"
+  ),
+  gof_map = c("nobs", "r.squared"),
+  title = "Original vs. Lockbox Regressions (HC)"
+  
+)
+```
+
+Compare means in lockbox
+```{r}
+# calculate US mean in lockbox
+lockbox_mean <- mean(lockbox_collapsed_merged$lockbox_kfr_pooled_pooled_p25, na.rm=T)
+lockbox_mean
+# calculate HC mean in lockbox
+lockbox_mean_hc <- mean(hc_lockbox_zip$lockbox_kfr_pooled_pooled_p25, na.rm=T)
+lockbox_mean_hc
+# calculate MD mean in lockbox
+lockbox_mean_md <- mean(md_lockbox_zip$lockbox_kfr_pooled_pooled_p25, na.rm=T)
+lockbox_mean_md
+
+```
+
